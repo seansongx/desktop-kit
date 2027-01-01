@@ -5,6 +5,8 @@
 | 模块 | 内容 |
 | --- | --- |
 | [kit-update](kit-update) | 按顺序查更新地址，下载失败时换备用地址，核对签名 |
+| [kit-license](kit-license) | 验证授权文件，算设备标识，拼授权请求，读懂回答 |
+| [kit-feedback](kit-feedback) | 检查反馈内容，拼请求，读懂回答 |
 
 ## 引用
 
