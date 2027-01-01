@@ -1,0 +1,3 @@
+[workspace]
+members = ["xiaofany-update"]
+resolver = "3"

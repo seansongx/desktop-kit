@@ -1,0 +1,3 @@
+/target/
+# 这里只有库，打包用的是各软件自己的 Cargo.lock
+/Cargo.lock
