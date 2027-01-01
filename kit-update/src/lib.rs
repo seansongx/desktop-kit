@@ -7,18 +7,23 @@
 //! - [`check`]：第一个给出答复的地址说了算，「没有更新」（204）也算答复。连不上、超时、
 //!   返回错误时才问下一个。
 //! - [`download`]：下载失败时到后面的地址找**同一个版本**。签名不对就停下，不换地址。
+//!   不想下了，丢掉它返回的 future 就会断开。
+//! - [`Found::install`]：用插件自带的办法安装，也可以拿 `bytes` 自己装。
 //! - [`verify`]：不用启动 Tauri 也能核对存在电脑上的安装包，适合打开软件时先装上次下好的版本。
 
-use std::{fmt, time::Duration};
+use std::{fmt, net::IpAddr, sync::Arc, time::Duration};
 
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use minisign_verify::{PublicKey, Signature};
 use tauri::{AppHandle, Runtime, Url};
-use tauri_plugin_updater::{Error as PluginError, Update, UpdaterExt};
+use tauri_plugin_updater::{Error as PluginError, Update, UpdaterBuilder, UpdaterExt};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 /// 多久收不到数据就算断了。安装包大小不定，不限制下载的总时间。
 const READ_TIMEOUT: Duration = Duration::from_secs(30);
+/// 灰度在官网做，别处用不着知道是哪台电脑。
+const SITE: &str = "xiaofany.com";
+const CLIENT_ID_HEADER: &str = "X-Client-Id";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ErrorKind {
@@ -94,17 +99,34 @@ impl From<PluginError> for Error {
     }
 }
 
-#[derive(Debug, Clone)]
+/// 见 [`Options::customize`]。
+pub type Customize = Arc<dyn Fn(UpdaterBuilder) -> UpdaterBuilder + Send + Sync>;
+
+#[derive(Clone)]
 pub struct Options {
     /// 按顺序尝试。
     pub endpoints: Vec<Url>,
     /// 每个地址各自的检查时限。
     pub check_timeout: Duration,
-    /// 允许从 http 下载，只给本机测试用。
+    /// 允许从 http 下载，本机地址也会收到 `client_id`。只给本机测试用。
     pub allow_http: bool,
+    /// 这台电脑的随机编号，官网按它灰度。只发给官网的更新接口，不发给备用地址和下载地址。
+    pub client_id: Option<String>,
+    /// 软件自己要加的设置，比如退出前收尾、安装参数。每次查更新都会用到。
+    pub customize: Option<Customize>,
 }
 
 impl Options {
+    pub fn new(endpoints: Vec<Url>) -> Self {
+        Self {
+            endpoints,
+            check_timeout: Duration::from_secs(15),
+            allow_http: false,
+            client_id: None,
+            customize: None,
+        }
+    }
+
     /// 读 `tauri.conf.json` 里的更新地址。
     pub fn from_config<R: Runtime>(app: &AppHandle<R>) -> Result<Self, Error> {
         let endpoints = app
@@ -125,11 +147,7 @@ impl Options {
                 })
             })
             .collect::<Result<Vec<_>, _>>()?;
-        Ok(Self {
-            endpoints,
-            check_timeout: Duration::from_secs(15),
-            allow_http: false,
-        })
+        Ok(Self::new(endpoints))
     }
 }
 
@@ -156,6 +174,16 @@ impl Found {
             .unwrap_or_default()
     }
 
+    /// 发布时间，Unix 秒。用来判断这个版本在不在更新有效期内。
+    pub fn published_unix(&self) -> Option<i64> {
+        self.update.date.map(|date| date.unix_timestamp())
+    }
+
+    /// 安装包的签名。两次查到的签名一样，就是同一个安装包，下载好的还能用。
+    pub fn signature(&self) -> &str {
+        &self.update.signature
+    }
+
     /// 当前版本低于官网后台设的「最低可用版本」。要不要拦着不让用，由软件决定。
     pub fn mandatory(&self) -> bool {
         self.update.raw_json["mandatory"] == true
@@ -168,6 +196,32 @@ impl Found {
             .path_segments()
             .and_then(|mut parts| parts.next_back())
             .unwrap_or_default()
+    }
+
+    /// 再核对一次安装包，适合在安装前要先停下手上的事时用：不对就不用停。
+    pub fn verify(&self, package: &Package) -> Result<(), Error> {
+        Ok(self.update_of(package).verify(&package.bytes)?)
+    }
+
+    /// 用插件自带的办法安装，会再核对一次签名。Windows 上安装程序打开后本进程就结束，不会返回；
+    /// 别的系统装好后要自己重启。会卡住当前线程。
+    pub fn install(&self, package: &Package) -> Result<(), Error> {
+        self.update_of(package)
+            .install(&package.bytes)
+            .map_err(|error| {
+                let text = error.to_string();
+                match Error::from(error) {
+                    error if error.kind == ErrorKind::Signature => error,
+                    error => Error::new(error.kind, format!("安装失败：{text}")),
+                }
+            })
+    }
+
+    /// 换过地址时，签名是备用地址给的。版本仍是查到的那个。
+    fn update_of(&self, package: &Package) -> Update {
+        let mut update = self.update.clone();
+        update.signature.clone_from(&package.signature);
+        update
     }
 }
 
@@ -280,6 +334,16 @@ fn host(url: &Url) -> &str {
     url.host_str().unwrap_or_default()
 }
 
+/// 这个地址能不能收到 `client_id`。
+fn is_site(url: &Url, allow_local: bool) -> bool {
+    let host = host(url).trim_end_matches('.');
+    if host == SITE || host.ends_with(&format!(".{SITE}")) {
+        return true;
+    }
+    let ip = host.trim_start_matches('[').trim_end_matches(']');
+    allow_local && (host == "localhost" || ip.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback()))
+}
+
 fn ensure_configured<R: Runtime>(app: &AppHandle<R>) -> Result<(), Error> {
     let config = app.config().plugins.0.get("updater");
     if config.is_some_and(|config| config["requireSignedVersion"] == true) {
@@ -296,17 +360,31 @@ async fn check_one<R: Runtime>(
     endpoint: &Url,
     options: &Options,
 ) -> Result<Option<Update>, Error> {
-    let updater = app
+    let mut builder = app
         .updater_builder()
         .endpoints(vec![endpoint.clone()])?
         .timeout(options.check_timeout)
         .configure_client(|client| {
+            // 安装包按原始字节核对签名。软件自己打开了 gzip 时，这里也会跟着自动解压
             client
+                .no_gzip()
                 .connect_timeout(CONNECT_TIMEOUT)
                 .read_timeout(READ_TIMEOUT)
-        })
-        .build()?;
-    Ok(updater.check().await?)
+        });
+    if let Some(id) = &options.client_id {
+        if is_site(endpoint, options.allow_http) {
+            builder = builder.header(CLIENT_ID_HEADER, id.as_str())?;
+        }
+    }
+    if let Some(customize) = &options.customize {
+        builder = customize(builder);
+    }
+    let mut found = builder.build()?.check().await?;
+    if let Some(update) = &mut found {
+        // 插件下载时会带上查更新用的请求头
+        update.headers.remove(CLIENT_ID_HEADER);
+    }
+    Ok(found)
 }
 
 async fn download_one(
