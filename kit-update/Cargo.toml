@@ -1,9 +1,9 @@
 [package]
-name = "xiaofany-update"
+name = "kit-update"
 version = "0.1.0"
 edition = "2021"
 description = "Ordered update sources with a same-version download fallback for Tauri apps published on xiaofany.com."
-repository = "https://github.com/seansongx/xiaofany-kit"
+repository = "https://github.com/seansongx/desktop-kit"
 license = "MIT"
 publish = false
 

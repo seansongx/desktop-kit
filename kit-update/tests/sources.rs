@@ -8,7 +8,7 @@ use std::{
 };
 
 use tauri::{test::MockRuntime, Url};
-use xiaofany_update::{check, download, verify, Error, ErrorKind, Options, Package, Progress};
+use kit_update::{check, download, verify, Error, ErrorKind, Options, Package, Progress};
 
 /// 只用于测试的公钥，私钥没有保存。
 const PUBKEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEIxRTc3NkU1OEE3NEJEQzAKUldUQXZYU0s1WGJuc1N3MFduRHhOZjY5NU5nM1V0UVpJZnc1cHoxeFZ3aDZFSHNTUWI4WEFtNjYK";

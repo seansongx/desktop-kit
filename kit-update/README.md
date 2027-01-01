@@ -1,10 +1,10 @@
-# xiaofany-update
+# kit-update
 
 Tauri 软件的更新模块：官网优先、GitHub 备用，只交出签名核对过的安装包。界面和安装方式由软件自己决定。
 
 ## 接入
 
-1. 依赖里写上本模块和 `tauri-plugin-updater`。本模块没有替插件选加密库，软件要自己选，没选就连不上 https：
+1. 依赖里写上本模块和 `tauri-plugin-updater`。本模块没有替插件选加密库，软件要自己选，没选就编译不过：
 
    ```toml
    # 用默认的 rustls

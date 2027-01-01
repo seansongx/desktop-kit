@@ -29,7 +29,7 @@ jobs:
       - run: cargo test --workspace
       - run: cargo clippy --workspace --all-targets -- -D warnings
 
-  # 软件引用时的样子：不带测试用的依赖，也不替软件打开默认功能
+  # 软件引用时的样子：不带测试用的依赖，两套加密库各编译一遍
   build:
     strategy:
       fail-fast: false
@@ -47,4 +47,6 @@ jobs:
         with:
           toolchain: stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: cargo check --workspace
+      - run: cargo check -p kit-update --features tauri-plugin-updater/rustls-tls
+      - if: ${{ !cancelled() }}
+        run: cargo check -p kit-update --features tauri-plugin-updater/native-tls
