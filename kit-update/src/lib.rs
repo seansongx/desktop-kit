@@ -334,14 +334,15 @@ fn host(url: &Url) -> &str {
     url.host_str().unwrap_or_default()
 }
 
-/// 这个地址能不能收到 `client_id`。
-fn is_site(url: &Url, allow_local: bool) -> bool {
+/// 是不是官网的地址，只有它收得到 [`Options::client_id`]。
+pub fn is_site(url: &Url) -> bool {
     let host = host(url).trim_end_matches('.');
-    if host == SITE || host.ends_with(&format!(".{SITE}")) {
-        return true;
-    }
-    let ip = host.trim_start_matches('[').trim_end_matches(']');
-    allow_local && (host == "localhost" || ip.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback()))
+    host == SITE || host.ends_with(&format!(".{SITE}"))
+}
+
+fn is_local(url: &Url) -> bool {
+    let host = host(url).trim_start_matches('[').trim_end_matches(']');
+    host == "localhost" || host.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback())
 }
 
 fn ensure_configured<R: Runtime>(app: &AppHandle<R>) -> Result<(), Error> {
@@ -372,7 +373,7 @@ async fn check_one<R: Runtime>(
                 .read_timeout(READ_TIMEOUT)
         });
     if let Some(id) = &options.client_id {
-        if is_site(endpoint, options.allow_http) {
+        if is_site(endpoint) || (options.allow_http && is_local(endpoint)) {
             builder = builder.header(CLIENT_ID_HEADER, id.as_str())?;
         }
     }

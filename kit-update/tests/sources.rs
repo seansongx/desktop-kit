@@ -7,7 +7,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use kit_update::{check, download, verify, Error, ErrorKind, Options, Package, Progress};
+use kit_update::{check, download, is_site, verify, Error, ErrorKind, Options, Package, Progress};
 use tauri::{test::MockRuntime, Url};
 
 /// 只用于测试的公钥，私钥没有保存。
@@ -321,6 +321,20 @@ fn the_client_id_stays_with_the_update_endpoint() {
     tauri::async_runtime::block_on(check(app.handle(), &options)).unwrap();
     assert_eq!(elsewhere.requests(), 1);
     assert!(!elsewhere.saw("x-client-id"));
+}
+
+#[test]
+fn lookalike_hosts_are_not_the_site() {
+    for (url, expected) in [
+        ("https://xiaofany.com/api/update", true),
+        ("https://api.XIAOFANY.com./x", true),
+        ("https://notxiaofany.com/x", false),
+        ("https://xiaofany.com.evil.example/x", false),
+        ("https://github.com/xiaofany.com", false),
+        ("http://127.0.0.1/x", false),
+    ] {
+        assert_eq!(is_site(&Url::parse(url).unwrap()), expected, "{url}");
+    }
 }
 
 #[test]
