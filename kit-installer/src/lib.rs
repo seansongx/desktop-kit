@@ -84,6 +84,7 @@ mod tests {
     #[test]
     fn the_upgrade_alone_leaves_the_rest_to_the_app() {
         assert!(UPGRADE.contains("Function kitUpgradeInPlace"));
+        assert!(!UPGRADE.contains("${ERROR_MORE_DATA}"));
         for taken in [
             "!define KIT_RUNNING",
             "!define MUI_CUSTOMFUNCTION_GUIINIT",

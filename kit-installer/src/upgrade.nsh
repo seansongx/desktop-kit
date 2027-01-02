@@ -6,8 +6,9 @@
     !insertmacro RestartManager_RegisterFile $R7 "${path}"
     ${If} $0 = 0
       System::Call 'RSTRTMGR::RmGetList(p R7, *i .r1, *i .r2, p 0, *i .r3) i .r0'
-      ; ERROR_MORE_DATA 表示还有进程在用这个文件
-      ${If} $0 = ${ERROR_MORE_DATA}
+      ; 234 是 ERROR_MORE_DATA，表示还有进程在用这个文件。不用模板里的同名常量：
+      ; Tauri 2.13 起它在本文件之后才定义，用了会一直当成正在运行
+      ${If} $0 = 234
         StrCpy ${result} 1
       ${EndIf}
     ${EndIf}
