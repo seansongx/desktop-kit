@@ -34,4 +34,16 @@ kit_installer::write("gen/installer.nsh", kit_installer::Warning {
 
 生成的文件不提交，加进 `.gitignore`。
 
-脚本占用了 `NSIS_HOOK_PREINSTALL` 和 `MUI_CUSTOMFUNCTION_GUIINIT`，软件自己的脚本里也有这两个时不能直接用。
+脚本占用了 `NSIS_HOOK_PREINSTALL` 和 `MUI_CUSTOMFUNCTION_GUIINIT`。
+
+## 软件有自己的脚本
+
+自己的脚本里已经用了上面两个，并且会在安装前请软件自己退出时，改用 `kit_installer::write_upgrade("gen/upgrade.nsh")`。它只管直接覆盖，软件开着时不问：
+
+```nsis
+!include "${__FILEDIR__}\..\gen\upgrade.nsh"
+!define MUI_CUSTOMFUNCTION_GUIINIT myGuiInit
+Function myGuiInit
+  Call kitUpgradeInPlace
+FunctionEnd
+```
