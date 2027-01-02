@@ -45,7 +45,7 @@ jobs:
         with:
           toolchain: stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: cargo test -p kit-license -p kit-feedback
+      - run: cargo test -p kit-license -p kit-feedback -p kit-installer
 
   # 软件引用时的样子：不带测试用的依赖，两套加密库各编译一遍
   build:

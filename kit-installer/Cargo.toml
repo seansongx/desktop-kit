@@ -1,0 +1,8 @@
+[package]
+name = "kit-installer"
+version = "0.1.0"
+edition = "2021"
+description = "NSIS installer hooks for Tauri apps published on xiaofany.com."
+repository = "https://github.com/seansongx/desktop-kit"
+license = "MIT"
+publish = false
